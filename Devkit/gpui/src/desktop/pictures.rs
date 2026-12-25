@@ -204,6 +204,8 @@ mod tests {
     }
 
     fn drawn(path: &str, side: u32) -> Picture {
+        static TURN: Mutex<()> = Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let path = path.to_owned();
         shell(move || {
             let (_, found) = SHGetFileInfo(&path, co::FILE_ATTRIBUTE::NORMAL, co::SHGFI::SYSICONINDEX).unwrap();
