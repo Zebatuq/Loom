@@ -379,6 +379,7 @@ final class KeyboardFocusTests: XCTestCase {
     }
 
     func testAnOpenMenuOfAnEmbeddedScreenTakesTheKeysBeforeItsFocusedControl() throws {
+        prepareDesktopText()
         var copied: [String] = []
         let copy = Screen.copy
         defer { Screen.copy = copy }
