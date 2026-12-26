@@ -1796,9 +1796,11 @@ public final class Painter {
         } else if let shimmer {
             spoil()
             resolved.pause.follow(animations.pausesLoops(e), at: time)
-            let now = resolved.pause.time(at: time - animations.lag)
-            shimmer.paint(c, bounds, radii, at: isFixture ? nil : now)
-            if !isFixture, !resolved.pause.isPaused, let next = shimmer.nextFrame(at: now), !c.t.area(bounds).shared(visible).isEmpty { again(next) }
+            let now = resolved.pause.time(at: time - animations.lag), isLit = !isFixture, moves = isLit && !resolved.pause.isPaused && !c.t.area(bounds).shared(visible).isEmpty
+            play { elapsed in
+                shimmer.paint(c, bounds, radii, at: isLit ? now + elapsed : nil)
+                return moves ? shimmer.wait(at: now + elapsed) : nil
+            }
         } else {
             c.fill(bounds, radii, baked ? nil : ink, gradient: gradient)
         }

@@ -1,5 +1,4 @@
 @testable import LoomRenderer
-import LoomCompiler
 import LoomCore
 import XCTest
 
@@ -8,14 +7,6 @@ final class ShimmerTests: XCTestCase {
 
     private func shimmer(_ fields: [String: Value], _ size: CGSize = CGSize(width: 100, height: 40)) throws -> Shimmer? {
         Shimmer(.record(LoomRecord(["type": "shimmer", "colors": .list(["#dddddd", "#ffffff"])].merging(fields) { $1 })), try palette(), size)
-    }
-
-    private func frame(_ source: String, at time: Double) throws -> Double? {
-        let images = try Images(icons: nil, media: nil), type = Typesetter(palette: try palette(), images: images), size = CGSize(width: 200, height: 200)
-        let session = LoomLayoutSession(document: try LoomCompiler.compile(source), measurer: type)
-        let painter = Painter(type: type, images: images, document: session.runtime.document)
-        painter.time = time
-        return painter.paint(session.layout(in: size), size: size, background: .clear)
     }
 
     func testColorsAndOptionsAreRead() throws {
@@ -40,13 +31,32 @@ final class ShimmerTests: XCTestCase {
     }
 
     func testFramesAreAskedForWhileABandMovesOnScreen() throws {
-        func rect(_ options: String = "", _ modifiers: String = "") -> String {
-            "ZStack { Rect().gradient(type: \"shimmer\", colors: [\"#dddddd\", \"#ffffff\"]\(options)).frame(width: 60, height: 60)\(modifiers) }.frame(width: 200, height: 200)"
+        func wake(_ options: String = "", _ modifiers: String = "", at time: Double) throws -> Double? {
+            try PaintStage("Rect().gradient(type: \"shimmer\", colors: [\"#dddddd\", \"#ffffff\"]\(options)).frame(width: 60, height: 60)\(modifiers)", CGSize(width: 200, height: 200)).frame(time)
         }
-        XCTAssertEqual(try XCTUnwrap(try frame(rect(), at: 1.2)), 1.0 / 60, accuracy: 1e-9)
-        XCTAssertEqual(try XCTUnwrap(try frame(rect(", static: true"), at: 1.2)), 1.0 / 60, accuracy: 1e-9)
-        XCTAssertEqual(try XCTUnwrap(try frame(rect(", static: true"), at: 2)), 1, accuracy: 1e-9)
-        XCTAssertNil(try frame(rect("", ".offset(x: 135)"), at: 1.2))
+        XCTAssertEqual(try XCTUnwrap(try wake(at: 1.2)), 1.0 / 60, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try wake(", static: true", at: 1.2)), 1.0 / 60, accuracy: 1e-9)
+        XCTAssertEqual(try XCTUnwrap(try wake(", static: true", at: 2)), 1, accuracy: 1e-9)
+        XCTAssertNil(try wake("", ".offset(x: 205)", at: 1.2))
+    }
+
+    func testTheHostMovesTheBandWithoutTheScreen() throws {
+        let light = "Rect().gradient(type: \"shimmer\", colors: [\"#dddddd\", \"#ff0000\"], band: 40", whole = ".frame(width: 100, height: 40)"
+        hold(RenderWindows.parts, [:]) { RenderWindows.parts = $0 }
+        for (mark, wait) in [
+            ("\(light))\(whole)", 0), ("\(light), vertical: true)\(whole)", 0), ("\(light), static: true)\(whole)", 1.2),
+            ("\(light), outside: \"#0000ff\").cornerRadius(12)\(whole)", 0),
+            ("ZStack { \(light))\(whole) }.cornerRadius(12).clip()", 0),
+            ("ScrollView { VStack(spacing: 0) { Rect().frame(width: 100, height: 20); \(light)).cornerRadius(8)\(whole) } }\(whole)", 0),
+        ] {
+            RenderWindows.parts = [:]
+            let stage = try PaintStage(mark, CGSize(width: 100, height: 40), paper: .clear), before = try stage.shot(1.5)
+            XCTAssertEqual([stage.painter.wake, stage.painter.paced], [nil, nil], mark)
+            let step = try XCTUnwrap(RenderWindows.parts.values.first?.max { $0.key < $1.key }?.value, mark)
+            let moved = try paintedData(stage.size) { _ in XCTAssertEqual(step(0.3) ?? -1, wait, accuracy: 1e-9, mark) }
+            XCTAssertNotEqual(moved, before, mark)
+            XCTAssertEqual(moved, try stage.shot(1.8), mark)
+        }
     }
 
     private func shot(_ options: [String: Value] = [:], radius: Double = 0, at time: Double) throws -> Data {
