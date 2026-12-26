@@ -127,9 +127,7 @@ impl AndroidPlatform {
                 }
                 MainEvent::Start => phases.push(AppLifecyclePhase::Foreground),
                 MainEvent::Stop => phases.push(AppLifecyclePhase::Background),
-                MainEvent::LowMemory => {
-                    self.callbacks.memory_warning.with(|callback| callback());
-                }
+                MainEvent::LowMemory => activity::ask_memory(),
                 MainEvent::Destroy => self.is_quitting.set(true),
                 _ => {}
             }
@@ -216,6 +214,9 @@ impl AndroidPlatform {
         }
         if self.is_quitting.get() {
             return false;
+        }
+        if activity::take_memory_ask() {
+            self.callbacks.memory_warning.with(|callback| callback());
         }
         let has_tasks = self.run_tasks();
         let Some(window) = self.window() else {
