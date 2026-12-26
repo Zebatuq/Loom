@@ -6,22 +6,6 @@ import LoomCore
 import XCTest
 
 final class TextDragTests: XCTestCase {
-    private final class OfferingWindow: LoomRenderWindow {
-        let id: UInt32 = 0
-        var screen: Screen?
-        var shown: [Screen] { [screen].compactMap { $0 } }
-        var announcements = Announcements()
-        var stage: DesktopStage? { nil }
-        private(set) var offers: [String] = []
-
-        func perform<T>(_ work: () throws -> T) rethrows -> T { try work() }
-        func redraw() {}
-        func wake(after seconds: Double) {}
-        func retitle(_ title: String) {}
-        func dragFiles(_ paths: [String], from screen: Screen, picture: () -> (FlightPicture, CGRect)?) -> Bool { false }
-        func dragText(_ text: String) { offers.append(text) }
-    }
-
     private let size = CGSize(width: 300, height: 400)
     private let control: UInt32 = 18
 
@@ -186,7 +170,7 @@ final class TextDragTests: XCTestCase {
     }
 
     func testTheHostGetsTheTextOfADragUntilItEnds() throws {
-        let kept = RenderWindows.current, window = OfferingWindow()
+        let kept = RenderWindows.current, window = TestWindow()
         defer { RenderWindows.current = kept }
         RenderWindows.current = window
         let (screen, field) = try note()

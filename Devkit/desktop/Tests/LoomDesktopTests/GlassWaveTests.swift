@@ -24,31 +24,7 @@ final class GlassWaveTests: XCTestCase {
         }
     }
 
-    private final class Window: LoomRenderWindow {
-        let id: UInt32
-        var screen: Screen?
-        var wake: Double?
-        private(set) var redraws = 0
-        var announcements = Announcements()
-        var shown: [Screen] { [screen].compactMap { $0 } }
-        var stage: DesktopStage? { nil }
-
-        init(_ id: UInt32) { self.id = id }
-
-        func perform<T>(_ work: () throws -> T) rethrows -> T {
-            let current = RenderWindows.current
-            RenderWindows.current = self
-            defer { RenderWindows.current = current }
-            return try work()
-        }
-
-        func redraw() { redraws += 1 }
-        func wake(after seconds: Double) { wake = seconds }
-        func retitle(_ title: String) {}
-        func dragFiles(_ paths: [String], from screen: Screen, picture: () -> (FlightPicture, CGRect)?) -> Bool { false }
-    }
-
-    private let main = Window(0), call = Window(1)
+    private let main = TestWindow(), call = TestWindow(1)
 
     private func openTwoWindows() {
         let kept = (Desktop.windows, Desktop.window, Desktop.main.screen, RenderWindows.isAppActive, Screen.isWindowActive, GlassHost.capturing)
@@ -60,7 +36,7 @@ final class GlassWaveTests: XCTestCase {
 
     private func spec(_ fields: [String: Value]) -> LoomGlassWaveSpec { LoomGlassWaveSpec(.record(fields)) }
 
-    private func wake(of window: Window, at time: Double) -> Double? {
+    private func wake(of window: TestWindow, at time: Double) -> Double? {
         window.wake = nil
         Desktop.window = window === main ? Desktop.main : Desktop.windows[1] ?? Desktop.main
         RenderWindows.current = window
