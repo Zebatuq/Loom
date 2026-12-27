@@ -44,6 +44,11 @@ impl ShapedField for Shape<'_> {
         places.place(unit).map(|place| place.x)
     }
 
+    fn is_backwards(&self, line: usize, byte: usize) -> bool {
+        let row = self.rows[line];
+        text::loom_text_right_to_left(row.block, row.line) && text::batch::glyph_edges(row, byte).rtl
+    }
+
     fn extents(&self, line: usize, bytes: Range<usize>, mut emit: impl FnMut(RangeInclusive<f64>)) {
         let row = self.rows[line];
         let (start, end) = (bytes.start as u32, bytes.end as u32);
