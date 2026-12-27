@@ -37,7 +37,6 @@ final class DocumentMenu {
     state hovered = -1
     state scrolls = false
     state least = 0
-    state room = 400
     state live = nil
 
     func lit(i) = i == selected || i == hovered ? "text@0.1" : "clear"
@@ -56,9 +55,9 @@ final class DocumentMenu {
     component Row(row, i) {
         HStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {
-                if row.spans != nil { Text(spans: row.spans).font(size: 13, weight: row.strong ? .medium : .regular).color(ink(row)).lineLimit(row.lines).frame(maxWidth: row.wrap > 0 ? min(row.wrap, room) : room) }
-                else { Text(row.title).font(size: 13, weight: row.strong ? .medium : .regular).color(ink(row)).lineLimit(row.lines).frame(maxWidth: row.wrap > 0 ? min(row.wrap, room) : room) }
-                if row.detail != "" { Text(row.detail).font(size: 13).color(.secondary).lineLimit(1).frame(maxWidth: room) }
+                if row.spans != nil { Text(spans: row.spans).font(size: 13, weight: row.strong ? .medium : .regular).color(ink(row)).lineLimit(row.lines).frame(maxWidth: row.wrap > 0 ? row.wrap : nil) }
+                else { Text(row.title).font(size: 13, weight: row.strong ? .medium : .regular).color(ink(row)).lineLimit(row.lines).frame(maxWidth: row.wrap > 0 ? row.wrap : nil) }
+                if row.detail != "" { Text(row.detail).font(size: 13).color(.secondary).lineLimit(1) }
             }
             Spacer()
             if row.badge != nil {
@@ -127,10 +126,9 @@ final class DocumentMenu {
         var origins: [[Value]: Origin] = [:]
         rows = Self.read(values, on: opener, under: [], &origins)
         self.origins = origins
-        let state: [String: Value] = ["room": .double(Double(max(60, (host.stage?.window.root.bounds.width ?? 0) - 150))), "least": .double(Double(least))]
         let style = LoomMenuPresenter.Style(backdrop: .veil, dark: palette.isDark, fill: .ink(palette.ink(ColorRef(string: "card"), "card").opaque(1)), consumeOutsideClick: true, keyboardSubmenus: true)
         presenter = LoomMenuPresenter(entries: rows, style: style) { items in
-            do { return try .chrome(chrome, for: opener, state: state.merging(["items": items]) { $1 }) } catch { preconditionFailure("\(error)") }
+            do { return try .chrome(chrome, for: opener, state: ["items": items, "least": .double(Double(least))]) } catch { preconditionFailure("\(error)") }
         }
         (presenter.rootSource, presenter.blocksParentInput) = (root, true)
         presenter.onLevel = { [weak self] view, _ in self?.levels.append(Weak(view: view)) }

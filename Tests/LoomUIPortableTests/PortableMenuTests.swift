@@ -202,23 +202,33 @@ final class PortableMenuTests: HeldMotionTestCase {
         window.root.addSubview(owner)
     }
 
-    func testAMenuStaysInsideANarrowWindow() throws {
+    func testAMenuAndItsSubmenuStayInsideANarrowWindow() throws {
         use(windowOf: CGSize(width: 380, height: 500))
-        for x in stride(from: CGFloat(5), through: 375, by: 10) {
-            let menu = try open(three, at: CGPoint(x: x, y: 100), width: 240)
-            XCTAssertTrue(window.root.bounds.contains(shown(menu)), "a press at \(x): \(shown(menu))")
+        for (x, width) in stride(from: CGFloat(5), through: 375, by: 10).flatMap({ x in [160, 240].map { (x, $0) } }) + [5, 190, 375].map({ ($0, 700) }) {
+            let menu = try open([LoomMenuEntry(title: "Mute", submenu: three), LoomMenuEntry(title: "Pin")], at: CGPoint(x: x, y: 100), width: width)
+            menu.presentSubmenu(from: menu.levels[0], row: 0)
+            XCTAssertEqual(menu.levels.count, 2)
+            let screen = window.root.bounds.insetBy(dx: width > 380 ? LoomMenuPlacement.margin : 0, dy: 0)
+            for level in 0...1 { XCTAssertTrue(screen.contains(shown(menu, level)), "\(width) wide, a press at \(x): \(shown(menu, level))") }
             menu.close()
         }
     }
 
-    func testASubmenuStaysInsideANarrowWindow() throws {
-        use(windowOf: CGSize(width: 380, height: 500))
-        for x in stride(from: CGFloat(5), through: 375, by: 10) {
-            let menu = try open([LoomMenuEntry(title: "Mute", submenu: three), LoomMenuEntry(title: "Pin")], at: CGPoint(x: x, y: 100))
+    func testLongRowsWrapAndKeepTheirArrowsOnANarrowScreen() throws {
+        use(windowOf: CGSize(width: 358, height: 700))
+        defer { LoomView.setInterfaceRightToLeft(false) }
+        let row = "HStack(spacing: 0) { Text(item).id(\"text.\\(i)\"); Spacer(); Rect().frame(width: 8, height: 8).id(\"arrow.\\(i)\") }.fillWidth().id(\"menu.\\(i)\")"
+        let rows = ["Hide", String(repeating: "Translations are powered by Cocoon. ", count: 3)].map { LoomMenuEntry(title: $0, data: .string($0)) }, source = NSObject()
+        for rightToLeft in [false, true] {
+            LoomView.setInterfaceRightToLeft(rightToLeft)
+            let menu = try open([LoomMenuEntry(title: "Translate", submenu: rows, data: .string("Translate"), source: source)], of: "state items = []\nVStack(spacing: 0) { for item, i in items { \(row) } }.fillWidth()")
             menu.presentSubmenu(from: menu.levels[0], row: 0)
-            XCTAssertEqual(menu.levels.count, 2)
-            XCTAssertTrue(window.root.bounds.contains(shown(menu, 1)), "a press at \(x): \(shown(menu, 1))")
-            menu.close()
+            menu.update(source: source, entries: rows.reversed())
+            let content = menu.levels[1].content, places = try ["text.0", "text.1", "arrow.0", "arrow.1"].map { content.rect(of: try XCTUnwrap(content.element(id: $0))) }
+            XCTAssertEqual([shown(menu, 1).minX, shown(menu, 1).maxX], [LoomMenuPlacement.margin, 358 - LoomMenuPlacement.margin])
+            XCTAssertGreaterThan(places[0].height, places[1].height)
+            for place in places { XCTAssertTrue(content.bounds.contains(place), "\(place) in \(content.bounds)") }
+            XCTAssertEqual(places[2].minX, places[3].minX)
         }
     }
 
