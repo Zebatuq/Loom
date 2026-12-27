@@ -247,6 +247,7 @@ extension DesktopStage {
 final class TestRenderWindow: LoomRenderWindow {
     let id: UInt32
     var isOccluded = false
+    var interfaceScale: CGFloat = 1
     var screen: Screen?
     var wake: Double?
     var redraws = 0

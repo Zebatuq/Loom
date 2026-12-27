@@ -6,14 +6,14 @@ import XCTest
 class RustPageTestCase: DesktopTextTestCase {
     let window = TestRenderWindow()
 
-    func play(_ source: String, inRust: Bool, _ steps: [(Screen) throws -> Void], step: Double = 1.0 / 60, prepare: (Screen) -> Void = { _ in }, staysInRust: Bool = true, look: @escaping (Screen) -> Void) throws -> Data {
+    func play(_ source: String, inRust: Bool, _ steps: [(Screen) throws -> Void], step: Double = 1.0 / 60, density: Double = 1, prepare: (Screen) -> Void = { _ in }, staysInRust: Bool = true, look: @escaping (Screen) -> Void) throws -> Data {
         let (wasOn, now) = (RustHostedPage.isOn, RustHostedPage.now)
         var failure: Error?, clock = 0.0
         (RustHostedPage.isOn, RustHostedPage.now) = (inRust, { clock })
         defer { (RustHostedPage.isOn, RustHostedPage.now) = (wasOn, now) }
         let screen = try make(source, held: true)
         prepare(screen)
-        let picture = try captureData(size, frame: { [unowned self] scale in
+        let picture = try captureData(size, density, frame: { [unowned self] scale in
             clock += step
             window.wake = nil
             window.perform { screen.frame(size, scale: scale, time: clock) }
@@ -41,6 +41,21 @@ final class RustPageCallsTests: RustPageTestCase {
         XCTAssertEqual(swift.calls, expected, "Swift", line: line)
         XCTAssertEqual(rust.calls, expected, "Rust", line: line)
         XCTAssertEqual(rust.picture, swift.picture, line: line)
+    }
+
+    func testAPageDrawnByRustStandsOnThePixelsOfItsZoomedWindow() throws {
+        let page = """
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) { for color in ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#00ffff"] key color { Rect().fill(color).fillWidth() } }.frame(width: 204, height: 41)
+            Spacer()
+        }.fillWidth().fillHeight()
+        """
+        let zooms: [(Screen) throws -> Void] = [1, 1.25].map { zoom in { [unowned self] _ in window.interfaceScale = zoom } }
+        let pictures = try [false, true].map { inRust in
+            window.interfaceScale = 1.25
+            return try play(page, inRust: inRust, zooms, density: 1.25) { _ in }
+        }
+        XCTAssertEqual(pictures[1], pictures[0])
     }
 
     func testAPageDrawnByRustTellsOfEveryViewThatComesAndGoes() throws {

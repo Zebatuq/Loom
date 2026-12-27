@@ -3,6 +3,7 @@ import CLoomBridge
 import Foundation
 import LoomBridge
 import LoomCore
+import LoomGeometry
 
 final class RustHostedPage {
     static var isOn = ProcessInfo.processInfo.environment["TG_RUST_UI_PAGES"] == "1"
@@ -10,7 +11,7 @@ final class RustHostedPage {
     private static var pages: [UInt64: Unowned] = [:], lastHost: UInt64 = 0
     private struct Unowned { weak var page: RustHostedPage? }
     private struct Opening: Equatable { let runtime: ObjectIdentifier, theme: Int, isDark: Bool, locale: String }
-    private struct Surface: Equatable { let size: CGSize, scale: Double, flags: Int }
+    private struct Surface: Equatable { let size: CGSize, grid: LoomInterfaceScale, flags: Int }
 
     private let host: UInt64
     private var page: LoomBridgeObject?, opening: Opening?, surface: Surface?
@@ -51,7 +52,7 @@ final class RustHostedPage {
     func update(_ runtime: LoomRuntime, palette: Palette, type: Typesetter, trust: LoomTrust, size: CGSize, scale: Double, flags: Int) -> Bool {
         self.type = type
         let next = Opening(runtime: ObjectIdentifier(runtime), theme: palette.identity, isDark: palette.isDark, locale: runtime.environment?.localized("Language.Name") ?? "")
-        let nextSurface = Surface(size: size, scale: scale, flags: flags)
+        let nextSurface = Surface(size: size, grid: RenderWindows.current.grid(density: scale), flags: flags)
         if next != opening {
             opening = next
             self.runtime = runtime
@@ -73,7 +74,7 @@ final class RustHostedPage {
     }
 
     private func values(_ s: Surface) -> [Value] {
-        [.double(Double(s.size.width)), .double(Double(s.size.height)), .double(Self.now()), .double(1), .double(s.scale), .int(s.flags), .null, .int(1)]
+        [.double(Double(s.size.width)), .double(Double(s.size.height)), .double(Self.now()), .double(Double(s.grid.factor)), .double(Double(s.grid.backing)), .int(s.flags), .null, .int(1)]
     }
 
     private func open(_ runtime: LoomRuntime, _ palette: Palette, _ trust: LoomTrust, _ surface: Surface) -> Bool {
