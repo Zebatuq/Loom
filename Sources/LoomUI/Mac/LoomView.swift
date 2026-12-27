@@ -140,6 +140,7 @@ public final class LoomView: NSView, LoomRuntimeDelegate, NSTextFieldDelegate, L
     public var claimsUnhandledHit: ((CGPoint) -> Bool)?
     public var claimsHitBeforeSubviews: ((CGPoint) -> Bool)?
     public var passesThroughNonInteractive = false
+    public var drawsBelow: CGFloat = 0
     public var bypassesLoomParentResponder = false
     public var hostedSubviewPressRegions: [LoomHostedSubviewPressRegion] = []
     private var hostedSubviewPress: LoomHostedSubviewPress?

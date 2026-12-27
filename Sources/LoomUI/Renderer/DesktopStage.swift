@@ -1322,6 +1322,7 @@ public final class DesktopStage: LoomWindowSystem {
     }
 
     static var frameInset: (String, UInt32) -> Float = { loom_host_frame_inset($0, $1) }
+    static var covered: () -> Float = { loom_host_covered() }
 
     private var bar: CGFloat {
         guard RenderWindows.current.stage === self, (window as? LoomPresentedWindow)?.canBecomeKey != false else { return 0 }
@@ -1329,6 +1330,7 @@ public final class DesktopStage: LoomWindowSystem {
     }
 
     public func follow(_ size: CGSize) {
+        window.coveredHeight = CGFloat(Self.covered())
         let content = Self.content(of: size, under: bar)
         guard window.root.frame != content else { return }
         if arranged {
@@ -1382,6 +1384,7 @@ public final class DesktopStage: LoomWindowSystem {
         var placed: [Placed] = []
         screen.isShielded = isExcluded
         inPlace = [:]
+        screen.painter.below = window.coveredHeight
         collect(window.root, at: .zero, clip: CGRect(origin: .zero, size: size), opacity: 1, into: &placed)
         let all = placed.contains { $0.mask != nil } ? placed.flatMap(\.all) : placed
         place(all, scale: CGFloat(scale))
@@ -1413,6 +1416,7 @@ public final class DesktopStage: LoomWindowSystem {
             surface.isAccessibilityHidden = view.hidesElementsFromAccessibility || reachable.map { roots in !roots.contains { view.isDescendant(of: $0) } } == true
             if surface.viewSpeech == nil { surface.viewSpeech = { [weak view] in (view?.accessibilityRole(), view?.accessibilityLabel()) } }
             surface.isSecret = view.isInSecureTextField
+            surface.painter.below = view.drawsBelow
             surface.slid = Self.slid(view)
             hosted[id] = surface
             let planes = raising[ObjectIdentifier(view)]
@@ -1617,13 +1621,13 @@ public final class DesktopStage: LoomWindowSystem {
         let content = view.shownContent.map { Self.scaled($0, scale).offsetBy(dx: frame.minX, dy: frame.minY) }, whole = content ?? frame, ground = content == nil ? nil : frame
         let first = placed.count
         defer { if let mask = view.shownMask { Self.cover(from: first, of: &placed, with: mask, on: view, at: frame.origin, scale: scale) } }
-        let document = view as? LoomView
+        let document = view as? LoomView, below = document?.drawsBelow ?? 0, clip = clip.lowered(by: below)
         if document == nil { view.layoutIfNeeded() }
         let cornerRadius = view.shownCornerRadius, clips = view.masksToBounds
         let shape = cornerRadius > 0 ? Rounding(rect: frame, radius: cornerRadius * min(scale.width, scale.height), corners: view.maskedCorners) : rounding
         let rounding = clips ? shape : rounding
         defer { if clips, cornerRadius > 0 { Self.round(&placed[first...], by: Cut(shape)) } }
-        let own = frame.intersection(clip), inPlace = document.map { putInPlace($0) } ?? [], lifted = document.map { Self.lifted(in: $0, besides: inPlace) } ?? []
+        let own = frame.lowered(by: below).intersection(clip), inPlace = document.map { putInPlace($0) } ?? [], lifted = document.map { Self.lifted(in: $0, besides: inPlace) } ?? []
         let standing = inPlace.union(lifted.flatMap(\.views).map(ObjectIdentifier.init)), isInFront = document?.raisesInForeground == true
         let subviews = standing.isEmpty ? view.paintedSubviews : view.paintedSubviews.filter { !standing.contains(ObjectIdentifier($0)) }
         let parts = view.paintedParts, inner = clips ? own : clip

@@ -102,6 +102,7 @@ thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
     static STAGED_AT: Cell<f64> = const { Cell::new(0.) };
     static REFRESH: Cell<f64> = const { Cell::new(0.) };
+    static COVERED: Cell<f32> = const { Cell::new(0.) };
     static TURN_AT: Cell<Option<f64>> = const { Cell::new(None) };
     static PACED: Cell<Option<f64>> = const { Cell::new(None) };
     static LINKED: Cell<Option<f64>> = const { Cell::new(None) };
@@ -275,7 +276,9 @@ fn stage_frame(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Opt
     text::install(window.text_system().clone());
     glass::set_window_effects(window.supports_backdrop_effects() && glass::is_allowed());
     glass::ask_renderer(now(), || window.gpu_specs().map(|specs| specs.is_software_emulated));
-    stage::begin(bounds, window.scale_factor());
+    let behind = covered(window);
+    COVERED.set(behind.as_f32());
+    stage::begin(Bounds::new(bounds.origin, size(bounds.size.width, bounds.size.height + behind)), window.scale_factor());
     let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     surface::set_visible(window.is_visible());
     place::report(window, cx);
@@ -1870,6 +1873,11 @@ pub fn loom_host_refresh() -> f64 {
     REFRESH.get()
 }
 
+#[ffi_export]
+pub fn loom_host_covered() -> f32 {
+    COVERED.get()
+}
+
 #[cfg(not(feature = "capture"))]
 #[ffi_export]
 pub fn loom_host_lifecycle() -> bool {
@@ -2096,6 +2104,7 @@ mod tests {
         }
         extern "C" fn page(width: f32, height: f32, _: f32, _: f64) {
             frame::loom_host_frame_inset(c"".into(), 0x336699ff);
+            stage::loom_quad(0., 0., 240., height + loom_host_covered(), 0., 0., 0., 0., 0x224466ff, 0., 0);
             SIZES.with_borrow_mut(|sizes| sizes.push((width, height)));
         }
         let _guard = media::tests::exclusive();
@@ -2107,16 +2116,19 @@ mod tests {
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
-                let color = gpui::Background::from(gpui::rgba(0x336699ff));
-                let strips = window.painted_quads().into_iter().filter(|quad| quad.background == color);
-                let strips: Vec<_> = strips.map(|quad| quad.bounds.map(|side| side.as_f32() / window.scale_factor())).collect();
-                (SIZES.take().last().copied(), strips)
+                let quads = window.painted_quads();
+                let shown = |color| {
+                    let shown = quads.iter().filter(|quad| quad.background == gpui::Background::from(gpui::rgba(color)));
+                    shown.map(|quad| quad.bounds.intersect(&quad.content_mask.bounds).map(|side| side.as_f32() / window.scale_factor())).collect::<Vec<_>>()
+                };
+                (SIZES.take().last().copied(), shown(0x336699ff), shown(0x224466ff))
             })
             .unwrap()
         };
-        assert_eq!(shown(0.), (Some((480., 320.)), vec![]));
-        assert_eq!(shown(120.), (Some((480., 200.)), vec![Bounds::new(gpui::point(0., 200.), size(480., 120.))]));
-        assert_eq!(shown(0.), (Some((480., 320.)), vec![]));
+        let drawn = vec![Bounds::new(gpui::point(0., 0.), size(240., 320.))];
+        assert_eq!(shown(0.), (Some((480., 320.)), vec![], drawn.clone()));
+        assert_eq!(shown(120.), (Some((480., 200.)), vec![Bounds::new(gpui::point(0., 200.), size(480., 120.))], drawn.clone()));
+        assert_eq!(shown(0.), (Some((480., 320.)), vec![], drawn));
         TEST_COVERED.set(None);
         forget();
     }
