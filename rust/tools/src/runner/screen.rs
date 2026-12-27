@@ -14,7 +14,7 @@ use loom_runtime::{
     binary::DecodeProfile,
     controls::{
         actions::{Actions, Tap},
-        batch::{Controls, Input as ControlInput, TimedInput},
+        batch::{Change, Controls, Input as ControlInput, TimedInput},
         input_keys,
         keyboard::{KeyChord, SHIFT},
         page::ControlPage,
@@ -145,7 +145,7 @@ pub(super) struct Drawn {
 }
 
 pub(super) struct Screen<'a> {
-    pub sites: &'a [Option<Value>],
+    pub sites: &'a [super::Site],
     functions: &'a super::Functions,
     pub viewport: super::viewport::Viewport,
     pub doc: &'a Document,
@@ -158,6 +158,7 @@ pub(super) struct Screen<'a> {
     cursors: BTreeMap<String, usize>,
     pending: Vec<Pending>,
     keyboard: Option<Box<Keyboard>>,
+    active: Option<InstanceId>,
     time: f64,
     pub opened: std::time::Instant,
 }
@@ -286,6 +287,7 @@ impl Screen<'_> {
                 cursors: BTreeMap::new(),
                 pending: vec![],
                 keyboard: None,
+                active: None,
                 time: 0.,
                 opened: std::time::Instant::now(),
             };
@@ -597,8 +599,16 @@ impl Screen<'_> {
     pub(super) fn focused(&self) -> Option<usize> {
         self.keyboard.as_ref()?.controls.focus.map(|i| i as usize)
     }
+    pub(super) fn is_active(&self, index: usize) -> bool {
+        self.active == Some(self.runtime.instances()[index].identity)
+    }
     fn controls(&mut self, event: ControlInput<'_>) -> Result<bool, String> {
         let previous = self.focused();
+        let aimed = match event {
+            ControlInput::Pick { instance, .. } => Some(instance as usize),
+            _ => previous,
+        };
+        let aimed = aimed.map(|index| (index, self.runtime.instances()[index].identity));
         let keyboard = self.keyboard.get_or_insert_with(Default::default);
         let page = &mut self.viewport.page;
         keyboard.page.sync(&self.runtime, page).map_err(reason)?;
@@ -626,6 +636,17 @@ impl Screen<'_> {
             )
             .map_err(reason)?;
         let handled = !changes.is_empty();
+        let activates = |index| {
+            changes.iter().any(|change| {
+                matches!(change, Change::Activate { instance, .. } | Change::Pick { instance, .. }
+                    if *instance as usize == index)
+            })
+        };
+        if let Some((index, identity)) = aimed
+            && activates(index)
+        {
+            self.active = Some(identity)
+        }
         if self.runtime.revision() != before {
             self.record()?;
             self.advance(0.)?
@@ -651,7 +672,7 @@ impl Screen<'_> {
         local: Option<loom_runtime::controls::Point>,
         menu: bool,
     ) -> Result<(), String> {
-        use loom_runtime::controls::{Point, batch::Change};
+        use loom_runtime::controls::Point;
         let (frame, _) = self.viewport.bounds(index);
         let local = local.unwrap_or(Point {
             x: frame.width / 2.,
@@ -708,6 +729,9 @@ impl Screen<'_> {
                     self.duplicates(id)
                 ))
             };
+        }
+        if !menu && control.can_activate() {
+            self.active = Some(scene.targets[index].identity)
         }
         let changed = controls
             .actions
