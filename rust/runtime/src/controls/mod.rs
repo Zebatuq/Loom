@@ -58,6 +58,7 @@ pub mod secret;
 pub mod seek;
 pub mod segments;
 pub mod segments_wheel;
+pub mod speech;
 pub mod step_slider;
 pub mod stretch;
 pub mod submenu;
